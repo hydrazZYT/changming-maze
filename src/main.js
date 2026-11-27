@@ -8,6 +8,8 @@ import { createWorld, createWorldAtmosphere } from './world/index.js'
 import { createFireSeeds } from './game/fire-seeds.js'
 import { createInteraction } from './game/interaction.js'
 import { createHud } from './ui/hud.js'
+// 【E区新增 1】引入音频模块
+import { AudioManager } from './audio/AudioManager.js'
 
 const canvas = document.querySelector('#scene')
 const placeholder = document.querySelector('.placeholder')
@@ -32,6 +34,22 @@ try {
 
   const renderer = createRenderer(canvas, { quality: state.quality })
   const input = createInput(canvas)
+
+  // 【E区新增 2】初始化音频管理器并挂载到 window
+  const audio = new AudioManager()
+  window.changming = window.changming || {}
+  window.changming.audio = audio
+
+  // 【E区新增 3】首次点击解锁浏览器音频
+  document.addEventListener('pointerdown', () => {
+    audio.init()
+  }, { once: true })
+
+  // 【E区新增 4】监听交互事件，触发对应音效
+  events.on('seed:collect', () => audio.playPickup())
+  events.on('gate:unlock', () => audio.playDoor())
+  // ========================================
+
   const atmosphere = createWorldAtmosphere(renderer.scene, renderer.renderer, {
     seed,
   })
@@ -89,14 +107,35 @@ try {
 
   window.addEventListener('resize', () => renderer.resize())
 
-  let elapsed = 0
+    let elapsed = 0
   let activeRegion = ''
+  let stepAccumulator = 0 // 【新增】脚步声计时器
+
   renderer.start((dt) => {
     elapsed += dt
     cameraRig.update(dt)
     fireSeeds.update(dt, elapsed)
     interaction.update(dt)
     world.update(elapsed, dt)
+
+    // ================= 【新增】脚步声逻辑 =================
+    // 判断当前是否按下了移动键 (W/A/S/D)
+    const isMoving = 
+      input.isDown('KeyW') || 
+      input.isDown('KeyA') || 
+      input.isDown('KeyS') || 
+      input.isDown('KeyD')
+    
+    if (isMoving) {
+      stepAccumulator += dt
+      if (stepAccumulator > 0.45) { // 每 0.45 秒响一次
+        audio.playStep()
+        stepAccumulator = 0
+      }
+    } else {
+      stepAccumulator = 0 // 停下时重置计时器
+    }
+    // =====================================================
 
     const position = cameraRig.getPosition()
     const regionName = world.getRegionAt(position.x, position.z).name

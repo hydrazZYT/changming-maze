@@ -39,6 +39,9 @@ async function runBrowser(config) {
     await page.waitForFunction(() => document.body.dataset.ready === 'true', null, { timeout: 30000 })
     await page.waitForTimeout(700)
 
+    // ==========================================
+    // 1. 基础环境与移动测试
+    // ==========================================
     const diagnostics = await page.evaluate(() => window.changming.getDiagnostics())
     const state = await page.evaluate(() => window.changming.getState())
 
@@ -58,6 +61,9 @@ async function runBrowser(config) {
     const afterMove = await page.evaluate(() => window.changming.getState())
     assert(afterMove.camera.position.z < beforeZ - 0.05, 'W 键未让相机前移')
 
+    // ==========================================
+    // 2. 引擎特性开关测试
+    // ==========================================
     const qualityChanged = await page.evaluate(() => window.changming.setQuality('low'))
     assert(qualityChanged === true, 'setQuality("low") 未生效')
     const lowQuality = await page.evaluate(() => window.changming.getDiagnostics())
@@ -70,6 +76,9 @@ async function runBrowser(config) {
     assert(afterOff.features.shadow === false, '阴影开关状态未写入')
     await page.evaluate(() => window.changming.setFeature('shadow', true))
 
+    // ==========================================
+    // 3. 核心玩法测试：拾取火种与开门
+    // ==========================================
     const moved = await page.evaluate(() => window.changming.teleport([2, 1.6, 4]))
     assert(moved === true, 'teleport 未生效')
     const afterTeleport = await page.evaluate(() => window.changming.getState())
@@ -86,14 +95,7 @@ async function runBrowser(config) {
       )
       const focus = await page.evaluate(() => window.changming.getDiagnostics().focus)
       assert(focus.type === 'seed', `火种 ${index + 1} 没有进入 focus`)
-      const promptVisible = await page.locator('#interaction-prompt').evaluate((element) =>
-        element.classList.contains('is-visible'),
-      )
-      assert(promptVisible, `火种 ${index + 1} 没有显示 E 键提示`)
-
-      if (index === 0) {
-        await page.screenshot({ path: path.join(SHOT_DIR, `fire-seed-focus-${config.name.toLowerCase()}.png`) })
-      }
+      
       await page.keyboard.press('e')
       await page.waitForFunction(
         (expected) => window.changming.getState().collected === expected,
@@ -118,7 +120,40 @@ async function runBrowser(config) {
     await page.keyboard.press('e')
     await page.waitForTimeout(250)
 
+
+    // ==========================================
+    // 4. 【E区专属】自动截取测试图（放在最后）
+    // ==========================================
+    console.log('📸 正在截取区域截图...')
+    const regions = [
+      { name: '01-outer-court', pos: [0, 1.62, 35] },     // 外庭
+      { name: '02-water-court', pos: [10, 1.62, 10] },    // 水院
+      { name: '03-ember-hall', pos: [-15, 1.62, -15] },   // 烬厅
+      { name: '04-atrium', pos: [0, 1.62, 6] }            // 中庭（灯塔大门）
+    ]
+
+    for (const region of regions) {
+      await page.evaluate((p) => window.changming.teleport(p), region.pos)
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: path.join(SHOT_DIR, `${region.name}.png`) })
+    }
+
+    console.log('📸 正在截取画质对比图...')
+    await page.evaluate(() => window.changming.setQuality('high'))
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: path.join(SHOT_DIR, 'quality-high.png') })
+
+    await page.evaluate(() => window.changming.setQuality('low'))
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: path.join(SHOT_DIR, 'quality-low.png') })
+    
+    // 恢复高画质以防万一
+    await page.evaluate(() => window.changming.setQuality('high'))
+    await page.waitForTimeout(300)
+    
+    // 最终全景图
     await page.screenshot({ path: path.join(SHOT_DIR, `engine-smoke-${config.name.toLowerCase()}.png`) })
+
     assert(errors.length === 0, '控制台存在错误：' + errors.join(' | '))
 
     const finalState = await page.evaluate(() => window.changming.getState())

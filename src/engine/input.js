@@ -44,7 +44,14 @@ export function createInput(domElement, options = {}) {
     if (event.button !== undefined && event.button !== 0) return
     dragging = true
     domElement.focus?.()
-    domElement.setPointerCapture?.(event.pointerId)
+    
+    // 修复：加上 try-catch，防止浏览器在特殊状态下抛出异常导致整个游戏崩溃
+    try {
+      domElement.setPointerCapture?.(event.pointerId)
+    } catch (err) {
+      // 忽略捕获失败的错误，让游戏继续运行
+    }
+    
     requestPointerLock()
   }
 
